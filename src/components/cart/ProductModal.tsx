@@ -15,12 +15,13 @@ export interface ProductSelection {
   imageUrl?: string | null
   options: MenuOption[]
   complementGroups?: { title: string; items: Product[] }[]
+  notesPlaceholder?: string
 }
 
 const sectionLabel = 'text-xs font-bold uppercase tracking-wider text-dark/50'
 
 export default function ProductModal({ selection, onClose }: { selection: ProductSelection; onClose: () => void }) {
-  const { title, description, imageUrl, options, complementGroups = [] } = selection
+  const { title, description, imageUrl, options, complementGroups = [], notesPlaceholder = 'Ej. Bien asado, sin maicitos...' } = selection
   const { addItem } = useCart()
   const [optionIndex, setOptionIndex] = useState(0)
   const [complementIds, setComplementIds] = useState<number[]>([])
@@ -142,7 +143,7 @@ export default function ProductModal({ selection, onClose }: { selection: Produc
                 maxLength={200}
                 value={observaciones}
                 onChange={(event) => setObservaciones(event.target.value)}
-                placeholder="Ej. Bien asado, sin maicitos..."
+                placeholder={notesPlaceholder}
                 className="mt-2 w-full resize-none rounded-xl border border-dark/10 bg-accent/40 px-4 py-3 text-sm text-dark placeholder:text-dark/40 focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
               />
             </div>

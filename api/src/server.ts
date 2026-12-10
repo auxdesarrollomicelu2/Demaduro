@@ -16,6 +16,9 @@ dotenv.config()
 const app: Application = express()
 const PORT = config.port
 
+// Railway pone un proxy delante: el límite de peticiones necesita la IP real del cliente
+app.set('trust proxy', 1)
+
 // Middleware
 app.use(cors({
   origin: process.env.ALLOWED_ORIGINS?.split(',') || ['http://localhost:5173'],

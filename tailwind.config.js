@@ -9,9 +9,9 @@ export default {
       colors: {
         // Paleta Demaduro
         primary: {
-          DEFAULT: '#FF8C42', // Naranja principal
+          DEFAULT: '#F97A26', // Naranja principal
           light: '#FFB366',
-          dark: '#E67A30',
+          dark: '#DD6614',
         },
         secondary: {
           DEFAULT: '#0B6E4F', // Verde oscuro

@@ -18,12 +18,14 @@ interface OrderAttributes {
   distancia_km?: number
   subtotal: number
   costo_domicilio: number
+  domicilio_por_confirmar: boolean
   total: number
   soporte_pago?: string
   metodo_pago?: string
   estado: string
   notas?: string
   token_confirmacion: string
+  ghl_contact_id?: string
   confirmado_at?: Date
   created_at?: Date
   updated_at?: Date
@@ -39,9 +41,11 @@ interface OrderCreationAttributes
     | 'direccion_entrega'
     | 'ubicacion_entrega'
     | 'distancia_km'
+    | 'domicilio_por_confirmar'
     | 'soporte_pago'
     | 'metodo_pago'
     | 'notas'
+    | 'ghl_contact_id'
     | 'confirmado_at'
     | 'created_at'
     | 'updated_at'
@@ -62,12 +66,14 @@ class Order extends Model<OrderAttributes, OrderCreationAttributes> implements O
   declare distancia_km?: number
   declare subtotal: number
   declare costo_domicilio: number
+  declare domicilio_por_confirmar: boolean
   declare total: number
   declare soporte_pago?: string
   declare metodo_pago?: string
   declare estado: string
   declare notas?: string
   declare token_confirmacion: string
+  declare ghl_contact_id?: string
   declare confirmado_at?: Date
   declare readonly created_at: Date
   declare readonly updated_at: Date
@@ -138,6 +144,11 @@ Order.init(
       type: DataTypes.DECIMAL(10, 2),
       allowNull: false,
     },
+    domicilio_por_confirmar: {
+      type: DataTypes.BOOLEAN,
+      allowNull: false,
+      defaultValue: false,
+    },
     total: {
       type: DataTypes.DECIMAL(10, 2),
       allowNull: false,
@@ -162,6 +173,10 @@ Order.init(
       type: DataTypes.STRING(64),
       allowNull: false,
       unique: true,
+    },
+    ghl_contact_id: {
+      type: DataTypes.STRING(50),
+      allowNull: true,
     },
     confirmado_at: {
       type: DataTypes.DATE,

@@ -21,6 +21,7 @@ import {
   type CheckoutForm,
   type UpdateCheckoutField,
 } from '../lib/checkout'
+import { getSedeStatus } from '../lib/horario'
 
 const FORM_ID = 'checkout-form'
 const FIELD_ORDER: (keyof CheckoutForm)[] = ['nombre', 'telefono', 'email', 'barrio', 'tipoVivienda', 'direccion', 'metodoPago', 'comprobante']
@@ -46,6 +47,7 @@ function CheckoutContent({ sedeId, onSuccess }: { sedeId: number; onSuccess: (co
   const [errors, setErrors] = useState<CheckoutErrors>({})
   const [submitting, setSubmitting] = useState(false)
   const [submitError, setSubmitError] = useState(false)
+  const [, setClosedCheck] = useState(0)
 
   const updateField: UpdateCheckoutField = (field, value) => {
     setForm((current) => ({ ...current, [field]: value }))
@@ -59,6 +61,12 @@ function CheckoutContent({ sedeId, onSuccess }: { sedeId: number; onSuccess: (co
   const handleSubmit = async (event: FormEvent) => {
     event.preventDefault()
     if (!sede) return
+
+    // La sede pudo cerrar mientras el cliente llenaba el formulario
+    if (getSedeStatus(sede.horario)?.abierta === false) {
+      setClosedCheck((count) => count + 1)
+      return
+    }
 
     const validation = validateCheckout(form)
     setErrors(validation)
@@ -100,6 +108,17 @@ function CheckoutContent({ sedeId, onSuccess }: { sedeId: number; onSuccess: (co
         title={`${sede.nombre} no está recibiendo pedidos`}
         description="Elige otra sede cercana para hacer tu pedido."
         action={{ to: '/sedes', label: 'Ver sedes' }}
+      />
+    )
+  }
+
+  const sedeStatus = getSedeStatus(sede.horario)
+  if (sedeStatus && !sedeStatus.abierta) {
+    return (
+      <Notice
+        title={`${sede.nombre} está cerrada en este momento`}
+        description={`${sedeStatus.proximaApertura ? `Abrimos ${sedeStatus.proximaApertura}. ` : ''}Tu pedido queda guardado en el carrito.`}
+        action={{ to: '/menu', label: 'Ver el menú' }}
       />
     )
   }

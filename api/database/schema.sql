@@ -19,6 +19,7 @@ CREATE TABLE IF NOT EXISTS dema.sedes (
     consecutivo_pedido INTEGER NOT NULL DEFAULT 0,
     llave_breb VARCHAR(100),
     qr_pago_url VARCHAR(500),
+    horario VARCHAR(150), -- ej. "dom-mie 12:00-21:00, jue 12:00-22:00, vie-sab 12:00-23:00"; los días que no aparecen no abre
     activo BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
@@ -55,12 +56,14 @@ CREATE TABLE IF NOT EXISTS dema.orders (
     distancia_km NUMERIC(4, 1),
     subtotal DECIMAL(10, 2) NOT NULL,
     costo_domicilio DECIMAL(10, 2) NOT NULL,
+    domicilio_por_confirmar BOOLEAN NOT NULL DEFAULT FALSE,
     total DECIMAL(10, 2) NOT NULL,
     soporte_pago VARCHAR(500), -- ruta del comprobante en Cloudflare R2
     metodo_pago VARCHAR(50), -- efectivo, transferencia
     estado VARCHAR(50) DEFAULT 'pendiente', -- pendiente, confirmado, preparando, entregado, cancelado
     notas TEXT,
     token_confirmacion VARCHAR(64) NOT NULL UNIQUE, -- botón "Confirmar pedido" del correo
+    ghl_contact_id VARCHAR(50), -- contacto de GoHighLevel; si tiene valor, el pedido vino por WhatsApp
     confirmado_at TIMESTAMP,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

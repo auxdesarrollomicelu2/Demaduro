@@ -1,5 +1,7 @@
 import type { Request, Response } from 'express'
 import * as orderService from '../services/orderService.js'
+import * as deliveryService from '../services/deliveryService.js'
+import * as whatsappOrderService from '../services/whatsappOrderService.js'
 import type { CreateOrderInput, CreateOrderItemInput } from '../types/index.js'
 
 const optionalText = (value: unknown, maxLength: number) =>
@@ -17,6 +19,7 @@ function parseOrderInput(body: Record<string, unknown>): CreateOrderInput | stri
   const barrio = optionalText(body.barrio, 100)
   const tipoVivienda = optionalText(body.tipo_vivienda, 30)
   const direccion = optionalText(body.direccion_entrega, 500)
+  const cotizacion = optionalText(body.cotizacion_domicilio, 1000)
 
   if (!Number.isInteger(sedeId) || sedeId <= 0) return 'Sede inválida'
   if (tipoEntrega !== 'domicilio' && tipoEntrega !== 'recoger') return 'Tipo de entrega inválido'
@@ -26,6 +29,7 @@ function parseOrderInput(body: Record<string, unknown>): CreateOrderInput | stri
   if (tipoEntrega === 'domicilio' && (!barrio || !tipoVivienda || !direccion)) {
     return 'Barrio, tipo de vivienda y dirección son requeridos para domicilio'
   }
+  if (tipoEntrega === 'domicilio' && !cotizacion) return 'Confirma tu ubicación para calcular el domicilio'
 
   let rawItems: unknown
   try {
@@ -62,9 +66,38 @@ function parseOrderInput(body: Record<string, unknown>): CreateOrderInput | stri
     barrio: tipoEntrega === 'domicilio' ? barrio : undefined,
     tipo_vivienda: tipoEntrega === 'domicilio' ? tipoVivienda : undefined,
     direccion_entrega: tipoEntrega === 'domicilio' ? direccion : undefined,
+    cotizacion_domicilio: tipoEntrega === 'domicilio' ? cotizacion : undefined,
     notas: optionalText(body.notas, 500),
     metodo_pago: metodoPago,
     items,
+  }
+}
+
+/**
+ * POST /api/orders/cotizar-domicilio
+ * Calcula el valor del domicilio desde la sede hasta el punto confirmado por el cliente
+ */
+export async function quoteDelivery(req: Request, res: Response) {
+  try {
+    const sedeId = Number(req.body?.sede_id)
+    const { lat, lng } = req.body ?? {}
+
+    if (!Number.isInteger(sedeId) || sedeId <= 0) {
+      return res.status(400).json({ success: false, error: 'Sede inválida' })
+    }
+    if (!deliveryService.isValidColombiaLocation(lat, lng)) {
+      return res.status(400).json({ success: false, error: 'Elige un punto de entrega en Colombia' })
+    }
+
+    const quote = await deliveryService.quoteDelivery(sedeId, lat, lng as number)
+    return res.json({ success: true, data: quote })
+  } catch (error) {
+    if (error instanceof deliveryService.DeliveryError) {
+      return res.status(422).json({ success: false, error: error.message })
+    }
+
+    console.error('Error quoting delivery:', error)
+    return res.status(500).json({ success: false, error: 'No pudimos calcular tu domicilio' })
   }
 }
 
@@ -109,7 +142,121 @@ export async function createOrder(req: Request, res: Response) {
   }
 }
 
-const INVALID_CONFIRMATION_LINK = 'El enlace de confirmación no es válido'
+/**
+ * Valida el pedido JSON que envía el agente de GoHighLevel. Retorna el mensaje de error si faltan datos.
+ */
+function parseWhatsappOrderInput(body: Record<string, unknown>): whatsappOrderService.WhatsappOrderInput | string {
+  const sedeId = Number(body.sede_id)
+  const tipoEntrega = body.tipo_entrega
+  const metodoPago = body.metodo_pago
+  const nombre = optionalText(body.cliente_nombre, 200)
+  const barrio = optionalText(body.barrio, 100)
+  const direccion = optionalText(body.direccion_entrega, 500)
+  const costoDomicilio = body.costo_domicilio === undefined || body.costo_domicilio === null || body.costo_domicilio === '' ? undefined : Number(body.costo_domicilio)
+
+  if (!Number.isInteger(sedeId) || sedeId <= 0) return 'Falta la sede'
+  if (tipoEntrega !== 'domicilio' && tipoEntrega !== 'recoger') return 'Falta el tipo de entrega (domicilio o recoger)'
+  if (metodoPago !== 'efectivo' && metodoPago !== 'transferencia') return 'Falta el método de pago (efectivo o transferencia)'
+  if (!nombre) return 'Falta el nombre del cliente'
+  if (tipoEntrega === 'domicilio' && (!barrio || !direccion)) return 'Faltan el barrio y la dirección del domicilio'
+  if (costoDomicilio !== undefined && (!Number.isInteger(costoDomicilio) || costoDomicilio < 0)) return 'El valor del domicilio no es válido'
+
+  const rawItems = Array.isArray(body.productos) ? (body.productos as Record<string, unknown>[]) : []
+  if (rawItems.length === 0) return 'Faltan los productos del pedido'
+
+  const productos: whatsappOrderService.WhatsappOrderItem[] = []
+  for (const raw of rawItems) {
+    const itemNombre = optionalText(raw?.nombre, 200)
+    const cantidad = Number(raw?.cantidad)
+    if (!itemNombre || !Number.isInteger(cantidad) || cantidad < 1 || cantidad > 99) return 'Cada producto necesita nombre y cantidad'
+    productos.push({
+      nombre: itemNombre,
+      subcategoria: optionalText(raw.subcategoria, 50),
+      cantidad,
+      observaciones: optionalText(raw.observaciones, 200),
+    })
+  }
+
+  return {
+    sede_id: sedeId,
+    tipo_entrega: tipoEntrega,
+    metodo_pago: metodoPago,
+    cliente_nombre: nombre,
+    cliente_telefono: typeof body.cliente_telefono === 'string' ? body.cliente_telefono.replace(/\D/g, '') : '',
+    barrio: tipoEntrega === 'domicilio' ? barrio : undefined,
+    direccion_entrega: tipoEntrega === 'domicilio' ? direccion : undefined,
+    costo_domicilio: tipoEntrega === 'domicilio' ? costoDomicilio : undefined,
+    notas: optionalText(body.notas, 500),
+    productos,
+    contact_id: optionalText(body.contact_id, 50),
+  }
+}
+
+function sendWhatsappError(res: Response, error: unknown, context: string) {
+  if (error instanceof whatsappOrderService.WhatsappOrderError) {
+    if (error.status >= 500) console.error(`${context}: ${error.code}`, error.extra)
+    return res.status(error.status).json({ success: false, error: error.code, mensaje: error.message, ...error.extra })
+  }
+
+  console.error(`${context}:`, error)
+  return res.status(500).json({ success: false, error: 'ERROR_INTERNO', mensaje: 'No pudimos procesar el pedido' })
+}
+
+function validateWhatsappRequest(req: Request, res: Response) {
+  const input = parseWhatsappOrderInput(req.body ?? {})
+  if (typeof input === 'string') {
+    res.status(400).json({ success: false, error: 'DATOS_INCOMPLETOS', mensaje: input })
+    return null
+  }
+
+  // GHL puede enviar el celular sin el 57
+  if (/^3\d{9}$/.test(input.cliente_telefono)) input.cliente_telefono = `57${input.cliente_telefono}`
+  if (!/^573\d{9}$/.test(input.cliente_telefono)) {
+    res.status(400).json({ success: false, error: 'TELEFONO_INVALIDO', mensaje: 'El celular debe ser colombiano de 10 dígitos' })
+    return null
+  }
+
+  return input
+}
+
+/**
+ * POST /api/orders/whatsapp/cotizar
+ * Calcula el pedido del agente de WhatsApp sin guardarlo
+ */
+export async function quoteWhatsappOrder(req: Request, res: Response) {
+  const input = validateWhatsappRequest(req, res)
+  if (!input) return
+
+  try {
+    const data = await whatsappOrderService.quoteWhatsappOrder(input)
+    return res.json({ success: true, data })
+  } catch (error) {
+    return sendWhatsappError(res, error, 'Error quoting WhatsApp order')
+  }
+}
+
+/**
+ * POST /api/orders/whatsapp
+ * Crea el pedido tomado por el agente de WhatsApp y avisa a la sede
+ */
+export async function createWhatsappOrder(req: Request, res: Response) {
+  const input = validateWhatsappRequest(req, res)
+  if (!input) return
+
+  const contactId = input.contact_id
+  if (!contactId) {
+    return res.status(400).json({ success: false, error: 'DATOS_INCOMPLETOS', mensaje: 'Falta el contact_id del contacto' })
+  }
+
+  try {
+    const data = await whatsappOrderService.createWhatsappOrder({ ...input, contact_id: contactId })
+    return res.status(data.duplicado ? 200 : 201).json({ success: true, data })
+  } catch (error) {
+    return sendWhatsappError(res, error, 'Error creating WhatsApp order')
+  }
+}
+
+const INVALID_CONFIRMATION_LINK ='El enlace de confirmación no es válido'
 
 /**
  * GET /api/orders/confirmacion/:codigo?token=

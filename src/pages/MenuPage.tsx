@@ -73,6 +73,7 @@ export default function MenuPage() {
       description: item.product.descripcion,
       imageUrl: item.product.imagen_url,
       options: item.options,
+      notesPlaceholder: item.product.categoria === 'Bebidas' ? 'Ej. Bien fría, sin hielo...' : undefined,
     })
   }
 

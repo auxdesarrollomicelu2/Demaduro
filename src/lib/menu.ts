@@ -17,6 +17,7 @@ export const BUILD_GROUPS = [
 export const MENU_SECTIONS = [
   { categoria: 'Salados', id: 'maduritos', title: 'Maduritos', icon: '🧀', subtitle: 'Plátano maduro asado, gratinado y cargado de sabor.' },
   { categoria: 'Dulcecitos', id: 'dulcecitos', title: 'Dulcecitos', icon: '🧁', subtitle: 'Para cerrar con el sabor de casa.' },
+  { categoria: 'Bebidas', id: 'bebidas', title: 'Bebidas', icon: '🥤', subtitle: 'Acompaña tu pedido con algo bien frío.' },
 ] as const
 
 export const BUILD_SECTION = { id: 'arma-tu-madurito', title: 'Arma tu Madurito', icon: '🛠️', subtitle: 'Hazlo tuyo: empieza con la base y agrégale lo que quieras.' } as const

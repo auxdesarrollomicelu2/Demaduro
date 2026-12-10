@@ -40,22 +40,26 @@ export interface OrderEmailData {
   barrio?: string
   tipoVivienda?: string
   direccion?: string
+  ubicacion?: string
+  distanciaKm?: number
   notas?: string
   lines: OrderEmailLine[]
   subtotal: number
-  costoDomicilio: number | null
+  costoDomicilio: number
+  domicilioPorConfirmar?: boolean
   total: number
   metodoPago: 'efectivo' | 'transferencia'
   comprobante?: { name: string; contentType: string; buffer: Buffer }
+  whatsapp?: boolean
 }
 
 /**
- * Send order notification email to sede
+ * Send order notification email to sede. Retorna si el correo se envió.
  */
-export async function sendOrderEmail(order: OrderEmailData, sedeEmail: string): Promise<void> {
+export async function sendOrderEmail(order: OrderEmailData, sedeEmail: string): Promise<boolean> {
   if (!emailClient) {
     console.log('📧 Email no enviado (Azure no configurado):', sedeEmail)
-    return
+    return false
   }
 
   try {
@@ -81,8 +85,10 @@ export async function sendOrderEmail(order: OrderEmailData, sedeEmail: string): 
     await poller.pollUntilDone()
 
     console.log(`✅ Email del pedido ${order.codigo} enviado a ${sedeEmail}`)
+    return true
   } catch (error) {
     console.error(`❌ Error enviando email del pedido ${order.codigo}:`, error)
+    return false
   }
 }
 
@@ -126,15 +132,28 @@ function generateOrderEmailHTML(order: OrderEmailData): string {
   const entrega =
     order.tipoEntrega === 'domicilio'
       ? row('Dirección', `${escapeHtml(order.direccion ?? '')}${order.barrio ? `, ${escapeHtml(order.barrio)}` : ''}`) +
-        (order.tipoVivienda ? row('Vivienda', escapeHtml(order.tipoVivienda)) : '')
+        (order.tipoVivienda ? row('Vivienda', escapeHtml(order.tipoVivienda)) : '') +
+        (order.ubicacion
+          ? row('Ubicación', `<a href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(order.ubicacion)}" style="color:#0B6E4F;">Ver en el mapa</a>`)
+          : '')
       : row('Entrega', 'Recoge en tienda')
 
   const domicilio =
-    order.tipoEntrega === 'recoger' ? 'Sin costo' : order.costoDomicilio === null ? 'Por confirmar' : money(order.costoDomicilio)
+    order.tipoEntrega === 'recoger'
+      ? 'Sin costo'
+      : order.domicilioPorConfirmar
+        ? 'Por confirmar'
+        : `${money(order.costoDomicilio)}${order.distanciaKm === undefined ? '' : ` (${order.distanciaKm.toLocaleString('es-CO')} km)`}`
+
+  const comprobanteNota = order.comprobante
+    ? ' — comprobante adjunto a este correo'
+    : order.whatsapp
+      ? ' — comprobante en el chat de WhatsApp: validar por asesor en GHL'
+      : ''
 
   const pago =
     order.metodoPago === 'transferencia'
-      ? `<strong>Método de pago:</strong> TRANSFERENCIA (Bre-B)${order.comprobante ? ' — comprobante adjunto a este correo' : ''}`
+      ? `<strong>Método de pago:</strong> TRANSFERENCIA (Bre-B)${comprobanteNota}`
       : `<strong>Método de pago:</strong> EFECTIVO (contra entrega)`
 
   return `
@@ -146,6 +165,14 @@ function generateOrderEmailHTML(order: OrderEmailData): string {
     <div style="background:#ffffff;border-radius:16px;padding:24px;">
       <h1 style="margin:0;color:#0B6E4F;font-size:24px;line-height:1.3;">🍌 Pedido ${escapeHtml(order.codigo)} — ${escapeHtml(order.sedeNombre)}</h1>
       <p style="margin:4px 0 20px;color:#6b6258;font-size:13px;">${fecha}</p>
+
+      ${
+        order.whatsapp
+          ? `<div style="background:#FFF4E5;border-left:4px solid #F97A26;border-radius:8px;padding:12px 16px;margin-bottom:16px;color:#2D2318;">
+        📱 <strong>Pedido por WhatsApp</strong> tomado por asistente de IA: verificar productos y total.
+      </div>`
+          : ''
+      }
 
       <table style="border-collapse:collapse;font-size:15px;margin-bottom:16px;">
         ${row('Cliente', escapeHtml(order.clienteNombre))}

@@ -2,6 +2,8 @@ import { Router } from 'express'
 import * as orderController from '../controllers/orderController.js'
 import { authenticateToken, requireSede } from '../middleware/authMiddleware.js'
 import { uploadPaymentProof } from '../middleware/uploadMiddleware.js'
+import { deliveryQuoteLimiter } from '../middleware/rateLimitMiddleware.js'
+import { requirePedidosApiKey } from '../middleware/apiKeyMiddleware.js'
 
 const router = Router()
 
@@ -51,6 +53,9 @@ const router = Router()
  *               direccion_entrega:
  *                 type: string
  *                 description: Requerido para domicilio
+ *               cotizacion_domicilio:
+ *                 type: string
+ *                 description: Requerido para domicilio. Se obtiene de /api/orders/cotizar-domicilio
  *               notas:
  *                 type: string
  *               metodo_pago:
@@ -137,6 +142,71 @@ router.get('/', authenticateToken, orderController.getOrders)
  *         description: Sin permisos para ver esta sede
  */
 router.get('/sede/:sedeId', authenticateToken, orderController.getOrdersBySede)
+
+/**
+ * @swagger
+ * /api/orders/cotizar-domicilio:
+ *   post:
+ *     tags: [Orders]
+ *     summary: Calcular el valor del domicilio hasta el punto confirmado por el cliente
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required:
+ *               - sede_id
+ *               - lat
+ *               - lng
+ *             properties:
+ *               sede_id:
+ *                 type: integer
+ *               lat:
+ *                 type: number
+ *               lng:
+ *                 type: number
+ *     responses:
+ *       200:
+ *         description: Distancia, valor y cotización firmada para crear el pedido
+ *       422:
+ *         description: No se pudo calcular el domicilio
+ *       429:
+ *         description: Demasiados intentos
+ */
+router.post('/cotizar-domicilio', deliveryQuoteLimiter, orderController.quoteDelivery)
+
+/**
+ * @swagger
+ * /api/orders/whatsapp/cotizar:
+ *   post:
+ *     tags: [Orders]
+ *     summary: Calcular un pedido del agente de WhatsApp (GoHighLevel) sin guardarlo
+ *     description: Requiere el encabezado x-api-key. Los precios salen de la base de datos.
+ *     responses:
+ *       200:
+ *         description: Productos, totales y resumen para el cliente
+ *       400:
+ *         description: DATOS_INCOMPLETOS o TELEFONO_INVALIDO
+ *       401:
+ *         description: NO_AUTORIZADO
+ *       409:
+ *         description: SEDE_CERRADA, SEDE_NO_DISPONIBLE, PRODUCTO_NO_ENCONTRADO, PRODUCTO_AMBIGUO o PRODUCTO_NO_DISPONIBLE
+ * /api/orders/whatsapp:
+ *   post:
+ *     tags: [Orders]
+ *     summary: Crear un pedido del agente de WhatsApp (GoHighLevel)
+ *     description: Requiere el encabezado x-api-key y contact_id. Envía el correo a la sede y sincroniza el contacto en GHL.
+ *     responses:
+ *       201:
+ *         description: Pedido creado
+ *       200:
+ *         description: Pedido repetido en los últimos 10 minutos (duplicado true)
+ *       500:
+ *         description: CORREO_FALLIDO (el pedido quedó guardado) o ERROR_INTERNO
+ */
+router.post('/whatsapp/cotizar', requirePedidosApiKey, orderController.quoteWhatsappOrder)
+router.post('/whatsapp', requirePedidosApiKey, orderController.createWhatsappOrder)
 
 /**
  * @swagger

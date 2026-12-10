@@ -12,6 +12,7 @@ export interface Sede {
   abreviatura: string
   llave_breb: string | null
   qr_pago_url: string | null
+  horario?: string | null
   activo: boolean
   created_at: string
   updated_at: string

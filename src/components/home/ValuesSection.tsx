@@ -26,10 +26,10 @@ export default function ValuesSection() {
 
       <div className="relative max-w-5xl mx-auto">
         <div className="text-center mb-10 sm:mb-12">
-          <p className="text-primary font-bold text-sm uppercase tracking-wide mb-2">
+          <p className="text-primary font-bold text-base sm:text-lg uppercase tracking-wide mb-2">
             NUESTRA ESENCIA
           </p>
-          <h2 className="text-3xl md:text-4xl font-display font-bold text-dark">
+          <h2 className="text-4xl md:text-5xl font-display font-bold text-dark">
             Aquí huele a la hora del algo
           </h2>
           <p className="text-dark-light mt-4 max-w-2xl mx-auto text-base sm:text-lg">

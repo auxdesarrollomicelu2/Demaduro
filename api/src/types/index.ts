@@ -79,6 +79,7 @@ export interface CreateOrderInput {
   barrio?: string
   tipo_vivienda?: string
   direccion_entrega?: string
+  cotizacion_domicilio?: string
   notas?: string
   metodo_pago: 'efectivo' | 'transferencia'
   items: CreateOrderItemInput[]

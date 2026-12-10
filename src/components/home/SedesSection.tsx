@@ -55,9 +55,10 @@ export default function SedesSection() {
               <Link
                 key={sede.id}
                 to={`/sede/${sede.id}`}
-                className="group rounded-2xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
+                className="group rounded-2xl transition-transform duration-300 ease-out hover:-translate-y-0.5 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary focus-visible:ring-offset-2"
               >
-                <Card variant="soft" padding="sm" className="flex h-full flex-col sm:p-5 group-hover:-translate-y-1 transition-transform duration-200">
+                <Card variant="soft" padding="sm" className="relative flex h-full flex-col sm:p-5">
+                  <span className="pointer-events-none absolute inset-0 rounded-2xl border border-primary/40 border-l-[6px] border-l-primary opacity-0 transition-opacity duration-300 ease-out group-hover:opacity-100" aria-hidden="true" />
                   <div className="flex flex-1 flex-col">
                     {/* Icon */}
                     <div className="mb-4 w-8 h-8 bg-secondary/10 rounded-lg flex items-center justify-center">

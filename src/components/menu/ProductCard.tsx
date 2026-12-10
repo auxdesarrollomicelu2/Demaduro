@@ -3,6 +3,9 @@ import Button, { ButtonLink } from '../ui/Button'
 import { formatCurrency } from '@/lib/utils'
 import type { MenuItem } from '@/lib/menu'
 
+// El área del botón cubre toda la tarjeta
+const fullCardAction = "w-full after:absolute after:inset-0 after:rounded-2xl after:content-['']"
+
 interface ProductCardProps {
   item: MenuItem
   onAdd?: () => void
@@ -16,7 +19,7 @@ export default function ProductCard({ item, onAdd }: ProductCardProps) {
     .join(', ')
 
   return (
-    <article className="flex h-full flex-col items-center rounded-2xl border border-dark/[0.06] bg-white/60 p-5 text-center shadow-sm transition-shadow hover:shadow-md">
+    <article className="group relative flex h-full flex-col items-center rounded-2xl border border-dark/[0.06] bg-white/60 p-5 text-center shadow-sm transition-all duration-300 ease-out hover:-translate-y-0.5 hover:border-primary/50 hover:bg-primary/5 hover:shadow-md active:translate-y-0 active:scale-[0.99]">
       {/* Imagen + precio */}
       <div className="relative mb-4">
         {destacado && (
@@ -26,7 +29,7 @@ export default function ProductCard({ item, onAdd }: ProductCardProps) {
           </span>
         )}
 
-        <div className="h-32 w-32 overflow-hidden rounded-full border-4 border-white bg-accent shadow-md sm:h-36 sm:w-36">
+        <div className="h-32 w-32 overflow-hidden rounded-full border-4 border-white bg-accent shadow-md transition-transform duration-300 ease-out group-hover:scale-105 sm:h-36 sm:w-36">
           {product.imagen_url && (
             <img src={product.imagen_url} alt={product.nombre} loading="lazy" className="h-full w-full object-cover" />
           )}
@@ -49,7 +52,13 @@ export default function ProductCard({ item, onAdd }: ProductCardProps) {
 
       <div className="mt-auto w-full pt-4">
         {onAdd ? (
-          <Button variant="primary" size="sm" className="w-full" onClick={onAdd} icon={<PlusIcon size={18} weight="bold" />}>
+          <Button
+            variant="primary"
+            size="sm"
+            className={`${fullCardAction} group-hover:bg-primary-dark group-hover:shadow-lg`}
+            onClick={onAdd}
+            icon={<PlusIcon size={18} weight="bold" />}
+          >
             Agregar al pedido
           </Button>
         ) : (
@@ -57,7 +66,7 @@ export default function ProductCard({ item, onAdd }: ProductCardProps) {
             to="/sedes"
             variant="whatsapp"
             size="sm"
-            className="w-full"
+            className={`${fullCardAction} group-hover:bg-[#1EBE5A] group-hover:shadow-lg`}
             icon={<WhatsappLogoIcon size={18} weight="bold" />}
           >
             Pedir mi domicilio ahora
