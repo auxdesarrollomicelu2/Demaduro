@@ -250,17 +250,16 @@ export async function createWhatsappOrder(input: WhatsappOrderInput & { contact_
   const data = { codigo: order.codigo, total: Number(order.total), duplicado, ghl_sync: false }
   if (duplicado) return data
 
-  const pago = input.metodo_pago === 'transferencia' ? 'Transferencia (validar comprobante en el chat)' : 'Efectivo'
-  const entrega =
-    input.tipo_entrega === 'domicilio' ? `Domicilio: ${input.direccion_entrega}, ${input.barrio}` : 'Recoge en tienda'
+  const detalle = [
+    `Pedido ${order.codigo}`,
+    built.resumen,
+    ...(input.tipo_entrega === 'domicilio' ? [`Dirección: ${input.direccion_entrega}, ${input.barrio}`] : []),
+    `Pago: ${input.metodo_pago === 'transferencia' ? 'Transferencia (validar comprobante en el chat)' : 'Efectivo'}`,
+  ].join('\n')
 
   const [emailSent, ghlSync] = await Promise.all([
     sendEmail(order, built, input),
-    syncNewOrder(input.contact_id, {
-      sedeNombre: built.sede.nombre,
-      tipoEntrega: input.tipo_entrega,
-      detalle: [`Pedido ${order.codigo}`, built.resumen, entrega, `Pago: ${pago}`].join('\n'),
-    }),
+    syncNewOrder(input.contact_id, { sedeNombre: built.sede.nombre, tipoEntrega: input.tipo_entrega, detalle }),
   ])
   data.ghl_sync = ghlSync
 

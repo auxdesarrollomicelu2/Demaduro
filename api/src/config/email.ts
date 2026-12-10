@@ -82,9 +82,11 @@ export async function sendOrderEmail(order: OrderEmailData, sedeEmail: string): 
           ]
         : undefined,
     })
-    await poller.pollUntilDone()
-
-    console.log(`✅ Email del pedido ${order.codigo} enviado a ${sedeEmail}`)
+    // Azure ya aceptó el correo; la entrega se confirma en segundo plano para no demorar la respuesta
+    poller
+      .pollUntilDone()
+      .then(() => console.log(`✅ Email del pedido ${order.codigo} enviado a ${sedeEmail}`))
+      .catch((error) => console.error(`❌ Error entregando email del pedido ${order.codigo}:`, error))
     return true
   } catch (error) {
     console.error(`❌ Error enviando email del pedido ${order.codigo}:`, error)
