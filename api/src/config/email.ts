@@ -150,7 +150,7 @@ function generateOrderEmailHTML(order: OrderEmailData): string {
   const comprobanteNota = order.comprobante
     ? ' — comprobante adjunto a este correo'
     : order.whatsapp
-      ? ' — comprobante en el chat de WhatsApp: validar por asesor en GHL'
+      ? ' — comprobante en el chat de WhatsApp: validar por un asesor en la plataforma'
       : ''
 
   const pago =
