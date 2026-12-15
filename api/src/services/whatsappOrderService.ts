@@ -35,7 +35,6 @@ export interface WhatsappOrderInput {
   cliente_telefono: string
   barrio?: string
   direccion_entrega?: string
-  costo_domicilio?: number
   notas?: string
   productos: WhatsappOrderItem[]
   contact_id?: string
@@ -52,33 +51,40 @@ const productOption = (product: Product) => ({
   precio: Number(product.precio),
 })
 
+const optionsText = (products: Product[]) =>
+  products.map((product) => `${productLabel(product)} ${money(Number(product.precio))}`).join(', ')
+
+// "Queso parmesano (fresco o gratinado)" también se reconoce como "Queso parmesano"
+const withoutParentheses = (text: string) => normalizeText(text.replace(/\([^)]*\)/g, ' '))
+
 /**
- * Hasta 3 nombres del menú que más se parecen al que escribió el cliente
+ * Hasta 3 productos del menú que más se parecen al que escribió el cliente
  */
 function suggestions(nombre: string, products: Product[]) {
   const words = normalizeText(nombre).split(' ').filter((word) => word.length > 2)
-  const scored = new Map<string, number>()
 
-  for (const product of products) {
-    if (!product.disponible) continue
-    const name = normalizeText(product.nombre)
-    const score = words.filter((word) => name.includes(word)).length
-    if (score > 0) scored.set(product.nombre, Math.max(score, scored.get(product.nombre) ?? 0))
-  }
-
-  return [...scored.entries()]
-    .sort((a, b) => b[1] - a[1] || a[0].length - b[0].length)
+  return products
+    .filter((product) => product.disponible)
+    .map((product) => ({ product, score: words.filter((word) => normalizeText(product.nombre).includes(word)).length }))
+    .filter(({ score }) => score > 0)
+    .sort((a, b) => b.score - a.score || a.product.nombre.length - b.product.nombre.length)
     .slice(0, 3)
-    .map(([name]) => name)
+    .map(({ product }) => product)
 }
 
 function resolveProduct(item: WhatsappOrderItem, products: Product[]) {
-  const byName = products.filter((product) => normalizeText(product.nombre) === normalizeText(item.nombre))
+  let byName = products.filter((product) => normalizeText(product.nombre) === normalizeText(item.nombre))
   if (byName.length === 0) {
-    throw new WhatsappOrderError(409, 'PRODUCTO_NO_ENCONTRADO', `No encontramos "${item.nombre}" en el menú`, {
-      producto: item.nombre,
-      sugerencias: suggestions(item.nombre, products),
-    })
+    byName = products.filter((product) => withoutParentheses(product.nombre) === withoutParentheses(item.nombre))
+  }
+  if (byName.length === 0) {
+    const similar = suggestions(item.nombre, products)
+    throw new WhatsappOrderError(
+      409,
+      'PRODUCTO_NO_ENCONTRADO',
+      `No tenemos "${item.nombre}" en el menú.${similar.length ? ` Opciones parecidas: ${optionsText(similar)}.` : ''}`,
+      { producto: item.nombre, sugerencias: similar.map(productOption) }
+    )
   }
 
   const candidates = item.subcategoria
@@ -87,16 +93,19 @@ function resolveProduct(item: WhatsappOrderItem, products: Product[]) {
   const available = candidates.filter((product) => product.disponible)
 
   if (candidates.length > 0 && available.length === 0) {
-    throw new WhatsappOrderError(409, 'PRODUCTO_NO_DISPONIBLE', `"${item.nombre}" no está disponible en este momento`, {
+    throw new WhatsappOrderError(409, 'PRODUCTO_NO_DISPONIBLE', `"${item.nombre}" no está disponible en este momento.`, {
       producto: item.nombre,
     })
   }
 
   if (available.length !== 1) {
-    throw new WhatsappOrderError(409, 'PRODUCTO_AMBIGUO', `"${item.nombre}" tiene varias opciones`, {
-      producto: item.nombre,
-      opciones: byName.filter((product) => product.disponible).map(productOption),
-    })
+    const options = byName.filter((product) => product.disponible)
+    throw new WhatsappOrderError(
+      409,
+      'PRODUCTO_AMBIGUO',
+      `"${item.nombre}" tiene varias opciones: ${optionsText(options)}. Envía la elegida en subcategoria.`,
+      { producto: item.nombre, opciones: options.map(productOption) }
+    )
   }
 
   return available[0]
@@ -108,10 +117,10 @@ function resolveProduct(item: WhatsappOrderItem, products: Product[]) {
 async function buildOrder(input: WhatsappOrderInput) {
   const sede = await Sede.findByPk(input.sede_id)
   if (!sede || !sede.activo) {
-    throw new WhatsappOrderError(409, 'SEDE_NO_DISPONIBLE', 'La sede no está recibiendo pedidos')
+    throw new WhatsappOrderError(409, 'SEDE_NO_DISPONIBLE', 'La sede no está recibiendo pedidos.')
   }
   if (!isSedeOpen(sede.horario)) {
-    throw new WhatsappOrderError(409, 'SEDE_CERRADA', 'La sede está cerrada en este momento')
+    throw new WhatsappOrderError(409, 'SEDE_CERRADA', `La sede está cerrada en este momento. Horario: ${sede.horario ?? 'sin horario registrado'}.`)
   }
 
   const products = await Product.findAll()
@@ -122,8 +131,9 @@ async function buildOrder(input: WhatsappOrderInput) {
   })
 
   const subtotal = lines.reduce((sum, line) => sum + line.subtotal, 0)
-  const domicilioPorConfirmar = input.tipo_entrega === 'domicilio' && input.costo_domicilio === undefined
-  const costoDomicilio = input.tipo_entrega === 'domicilio' ? (input.costo_domicilio ?? 0) : 0
+  // El domicilio es el valor fijo de la sede; si la sede no lo tiene, lo confirma la sede
+  const domicilioPorConfirmar = input.tipo_entrega === 'domicilio' && sede.costo_domicilio == null
+  const costoDomicilio = input.tipo_entrega === 'domicilio' ? (sede.costo_domicilio ?? 0) : 0
   const total = subtotal + costoDomicilio
 
   const resumen = [
@@ -264,7 +274,7 @@ export async function createWhatsappOrder(input: WhatsappOrderInput & { contact_
   data.ghl_sync = ghlSync
 
   if (!emailSent) {
-    throw new WhatsappOrderError(500, 'CORREO_FALLIDO', 'El pedido se guardó, pero no pudimos avisar a la sede', data)
+    throw new WhatsappOrderError(500, 'CORREO_FALLIDO', `El pedido ${order.codigo} se guardó, pero no pudimos avisar a la sede.`, data)
   }
 
   return data

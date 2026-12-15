@@ -152,14 +152,12 @@ function parseWhatsappOrderInput(body: Record<string, unknown>): whatsappOrderSe
   const nombre = optionalText(body.cliente_nombre, 200)
   const barrio = optionalText(body.barrio, 100)
   const direccion = optionalText(body.direccion_entrega, 500)
-  const costoDomicilio = body.costo_domicilio === undefined || body.costo_domicilio === null || body.costo_domicilio === '' ? undefined : Number(body.costo_domicilio)
 
   if (!Number.isInteger(sedeId) || sedeId <= 0) return 'Falta la sede'
   if (tipoEntrega !== 'domicilio' && tipoEntrega !== 'recoger') return 'Falta el tipo de entrega (domicilio o recoger)'
   if (metodoPago !== 'efectivo' && metodoPago !== 'transferencia') return 'Falta el método de pago (efectivo o transferencia)'
   if (!nombre) return 'Falta el nombre del cliente'
   if (tipoEntrega === 'domicilio' && (!barrio || !direccion)) return 'Faltan el barrio y la dirección del domicilio'
-  if (costoDomicilio !== undefined && (!Number.isInteger(costoDomicilio) || costoDomicilio < 0)) return 'El valor del domicilio no es válido'
 
   const rawItems = Array.isArray(body.productos) ? (body.productos as Record<string, unknown>[]) : []
   if (rawItems.length === 0) return 'Faltan los productos del pedido'
@@ -185,34 +183,43 @@ function parseWhatsappOrderInput(body: Record<string, unknown>): whatsappOrderSe
     cliente_telefono: typeof body.cliente_telefono === 'string' ? body.cliente_telefono.replace(/\D/g, '') : '',
     barrio: tipoEntrega === 'domicilio' ? barrio : undefined,
     direccion_entrega: tipoEntrega === 'domicilio' ? direccion : undefined,
-    costo_domicilio: tipoEntrega === 'domicilio' ? costoDomicilio : undefined,
     notas: optionalText(body.notas, 500),
     productos,
     contact_id: optionalText(body.contact_id, 50),
   }
 }
 
-function sendWhatsappError(res: Response, error: unknown, context: string) {
+/**
+ * Responde al agente y deja una línea en el log por cada llamada.
+ * Los errores de negocio van con HTTP 200 y success false: con un 4xx GoHighLevel marca la llamada como fallida y el bot no recibe el mensaje.
+ */
+function sendWhatsappResponse(req: Request, res: Response, status: number, body: { success: boolean; error?: string; [key: string]: unknown }) {
+  const contactId = typeof req.body?.contact_id === 'string' && req.body.contact_id ? req.body.contact_id : '-'
+  console.log(`[whatsapp] ${req.path} ${status} ${body.error ?? 'OK'} contact=${contactId}`)
+  return res.status(status).json(body)
+}
+
+function sendWhatsappError(req: Request, res: Response, error: unknown, context: string) {
   if (error instanceof whatsappOrderService.WhatsappOrderError) {
     if (error.status >= 500) console.error(`${context}: ${error.code}`, error.extra)
-    return res.status(error.status).json({ success: false, error: error.code, mensaje: error.message, ...error.extra })
+    return sendWhatsappResponse(req, res, 200, { success: false, error: error.code, mensaje: error.message, ...error.extra })
   }
 
   console.error(`${context}:`, error)
-  return res.status(500).json({ success: false, error: 'ERROR_INTERNO', mensaje: 'No pudimos procesar el pedido' })
+  return sendWhatsappResponse(req, res, 500, { success: false, error: 'ERROR_INTERNO', mensaje: 'No pudimos procesar el pedido' })
 }
 
 function validateWhatsappRequest(req: Request, res: Response) {
   const input = parseWhatsappOrderInput(req.body ?? {})
   if (typeof input === 'string') {
-    res.status(400).json({ success: false, error: 'DATOS_INCOMPLETOS', mensaje: input })
+    sendWhatsappResponse(req, res, 200, { success: false, error: 'DATOS_INCOMPLETOS', mensaje: input })
     return null
   }
 
   // GHL puede enviar el celular sin el 57
   if (/^3\d{9}$/.test(input.cliente_telefono)) input.cliente_telefono = `57${input.cliente_telefono}`
   if (!/^573\d{9}$/.test(input.cliente_telefono)) {
-    res.status(400).json({ success: false, error: 'TELEFONO_INVALIDO', mensaje: 'El celular debe ser colombiano de 10 dígitos' })
+    sendWhatsappResponse(req, res, 200, { success: false, error: 'TELEFONO_INVALIDO', mensaje: 'El celular debe ser colombiano de 10 dígitos' })
     return null
   }
 
@@ -229,9 +236,9 @@ export async function quoteWhatsappOrder(req: Request, res: Response) {
 
   try {
     const data = await whatsappOrderService.quoteWhatsappOrder(input)
-    return res.json({ success: true, data })
+    return sendWhatsappResponse(req, res, 200, { success: true, data })
   } catch (error) {
-    return sendWhatsappError(res, error, 'Error quoting WhatsApp order')
+    return sendWhatsappError(req, res, error, 'Error quoting WhatsApp order')
   }
 }
 
@@ -245,14 +252,14 @@ export async function createWhatsappOrder(req: Request, res: Response) {
 
   const contactId = input.contact_id
   if (!contactId) {
-    return res.status(400).json({ success: false, error: 'DATOS_INCOMPLETOS', mensaje: 'Falta el contact_id del contacto' })
+    return sendWhatsappResponse(req, res, 200, { success: false, error: 'DATOS_INCOMPLETOS', mensaje: 'Falta el contact_id del contacto' })
   }
 
   try {
     const data = await whatsappOrderService.createWhatsappOrder({ ...input, contact_id: contactId })
-    return res.status(data.duplicado ? 200 : 201).json({ success: true, data })
+    return sendWhatsappResponse(req, res, data.duplicado ? 200 : 201, { success: true, data })
   } catch (error) {
-    return sendWhatsappError(res, error, 'Error creating WhatsApp order')
+    return sendWhatsappError(req, res, error, 'Error creating WhatsApp order')
   }
 }
 

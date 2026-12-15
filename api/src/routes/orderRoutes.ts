@@ -185,13 +185,9 @@ router.post('/cotizar-domicilio', deliveryQuoteLimiter, orderController.quoteDel
  *     description: Requiere el encabezado x-api-key. Los precios salen de la base de datos.
  *     responses:
  *       200:
- *         description: Productos, totales y resumen para el cliente
- *       400:
- *         description: DATOS_INCOMPLETOS o TELEFONO_INVALIDO
+ *         description: Con success true, productos, totales y resumen para el cliente. Con success false, error y mensaje (DATOS_INCOMPLETOS, TELEFONO_INVALIDO, SEDE_CERRADA, SEDE_NO_DISPONIBLE, PRODUCTO_NO_ENCONTRADO, PRODUCTO_AMBIGUO o PRODUCTO_NO_DISPONIBLE)
  *       401:
  *         description: NO_AUTORIZADO
- *       409:
- *         description: SEDE_CERRADA, SEDE_NO_DISPONIBLE, PRODUCTO_NO_ENCONTRADO, PRODUCTO_AMBIGUO o PRODUCTO_NO_DISPONIBLE
  * /api/orders/whatsapp:
  *   post:
  *     tags: [Orders]
@@ -201,9 +197,11 @@ router.post('/cotizar-domicilio', deliveryQuoteLimiter, orderController.quoteDel
  *       201:
  *         description: Pedido creado
  *       200:
- *         description: Pedido repetido en los últimos 10 minutos (duplicado true)
+ *         description: Pedido repetido en los últimos 10 minutos (duplicado true), o success false con error y mensaje (los mismos de cotizar y CORREO_FALLIDO, con el pedido guardado)
+ *       401:
+ *         description: NO_AUTORIZADO
  *       500:
- *         description: CORREO_FALLIDO (el pedido quedó guardado) o ERROR_INTERNO
+ *         description: ERROR_INTERNO
  */
 router.post('/whatsapp/cotizar', requirePedidosApiKey, orderController.quoteWhatsappOrder)
 router.post('/whatsapp', requirePedidosApiKey, orderController.createWhatsappOrder)
