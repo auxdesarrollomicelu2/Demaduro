@@ -87,7 +87,8 @@ function resolveProduct(item: WhatsappOrderItem, products: Product[]) {
     )
   }
 
-  const candidates = item.subcategoria
+  // La subcategoría solo distingue versiones de un mismo producto; si hay una sola versión se ignora
+  const candidates = item.subcategoria && byName.length > 1
     ? byName.filter((product) => normalizeText(product.subcategoria ?? '') === normalizeText(item.subcategoria!))
     : byName
   const available = candidates.filter((product) => product.disponible)

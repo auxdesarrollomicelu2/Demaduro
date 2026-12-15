@@ -195,8 +195,24 @@ function parseWhatsappOrderInput(body: Record<string, unknown>): whatsappOrderSe
  */
 function sendWhatsappResponse(req: Request, res: Response, status: number, body: { success: boolean; error?: string; [key: string]: unknown }) {
   const contactId = typeof req.body?.contact_id === 'string' && req.body.contact_id ? req.body.contact_id : '-'
-  console.log(`[whatsapp] ${req.path} ${status} ${body.error ?? 'OK'} contact=${contactId}`)
+  console.log(`[whatsapp] ${req.path} ${status} ${body.error ?? 'OK'} contact=${contactId} ${describeWhatsappRequest(req.body)}`)
   return res.status(status).json(body)
+}
+
+/**
+ * Productos y nombres de campos que envió el agente, sin datos del cliente
+ */
+function describeWhatsappRequest(body: unknown) {
+  if (!body || typeof body !== 'object') return 'cuerpo=vacío'
+  const { productos } = body as Record<string, unknown>
+
+  const items = Array.isArray(productos)
+    ? productos
+        .map((raw: Record<string, unknown> | null) => `${raw?.nombre ?? '?'}|${raw?.subcategoria || '-'} x${raw?.cantidad ?? '?'}`)
+        .join(', ')
+    : `(${typeof productos}) ${String(productos ?? '')}`
+
+  return `productos=[${items.slice(0, 500)}] campos=${Object.keys(body).join(',')}`
 }
 
 function sendWhatsappError(req: Request, res: Response, error: unknown, context: string) {
