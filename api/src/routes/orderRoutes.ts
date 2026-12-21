@@ -182,10 +182,10 @@ router.post('/cotizar-domicilio', deliveryQuoteLimiter, orderController.quoteDel
  *   post:
  *     tags: [Orders]
  *     summary: Calcular un pedido del agente de WhatsApp (GoHighLevel) sin guardarlo
- *     description: Requiere el encabezado x-api-key. Los precios salen de la base de datos.
+ *     description: Requiere el encabezado x-api-key. Los precios salen de la base de datos y el domicilio se calcula por distancia desde la dirección y el barrio.
  *     responses:
  *       200:
- *         description: Con success true, productos, totales y resumen para el cliente. Con success false, error y mensaje (DATOS_INCOMPLETOS, TELEFONO_INVALIDO, SEDE_CERRADA, SEDE_NO_DISPONIBLE, PRODUCTO_NO_ENCONTRADO, PRODUCTO_AMBIGUO o PRODUCTO_NO_DISPONIBLE)
+ *         description: Con success true, productos, totales y resumen para el cliente. Con success false, error y mensaje (DATOS_INCOMPLETOS, TELEFONO_INVALIDO, SEDE_CERRADA, SEDE_NO_DISPONIBLE, PRODUCTO_NO_ENCONTRADO, PRODUCTO_AMBIGUO, PRODUCTO_NO_DISPONIBLE o DIRECCION_NO_UBICADA)
  *       401:
  *         description: NO_AUTORIZADO
  * /api/orders/whatsapp:

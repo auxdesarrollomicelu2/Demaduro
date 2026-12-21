@@ -6,6 +6,7 @@ import { isSedeOpen } from '../helpers/horarioHelper.js'
 import { normalizeText } from '../helpers/textHelper.js'
 import { saveOrder, type OrderRow } from './orderService.js'
 import { syncNewOrder } from './ghlService.js'
+import { AddressNotFoundError, DeliveryError, quoteAddressDelivery } from './deliveryService.js'
 
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000
 
@@ -113,6 +114,26 @@ function resolveProduct(item: WhatsappOrderItem, products: Product[]) {
 }
 
 /**
+ * Domicilio por distancia desde la sede. Si Google no responde, el valor queda por confirmar con la sede.
+ */
+async function quoteDelivery(sede: Sede, input: WhatsappOrderInput) {
+  try {
+    return await quoteAddressDelivery(sede, input.direccion_entrega!, input.barrio!)
+  } catch (error) {
+    if (error instanceof AddressNotFoundError) {
+      throw new WhatsappOrderError(
+        409,
+        'DIRECCION_NO_UBICADA',
+        'No logramos ubicar la dirección. Pide al cliente la dirección completa con calle o carrera y número (ej. Cra 70 #44-20) y el barrio.',
+        { direccion: input.direccion_entrega, barrio: input.barrio }
+      )
+    }
+    if (error instanceof DeliveryError) return null
+    throw error
+  }
+}
+
+/**
  * Valida la sede y los productos y calcula el pedido con los precios de la base de datos
  */
 async function buildOrder(input: WhatsappOrderInput) {
@@ -132,20 +153,27 @@ async function buildOrder(input: WhatsappOrderInput) {
   })
 
   const subtotal = lines.reduce((sum, line) => sum + line.subtotal, 0)
-  // El domicilio es el valor fijo de la sede; si la sede no lo tiene, lo confirma la sede
-  const domicilioPorConfirmar = input.tipo_entrega === 'domicilio' && sede.costo_domicilio == null
-  const costoDomicilio = input.tipo_entrega === 'domicilio' ? (sede.costo_domicilio ?? 0) : 0
+  const delivery = input.tipo_entrega === 'domicilio' ? await quoteDelivery(sede, input) : null
+  const domicilioPorConfirmar = input.tipo_entrega === 'domicilio' && !delivery
+  const costoDomicilio = delivery?.costo_domicilio ?? 0
   const total = subtotal + costoDomicilio
+
+  const domicilio =
+    input.tipo_entrega === 'recoger'
+      ? 'Recoges en tienda'
+      : delivery
+        ? `${money(costoDomicilio)} (${delivery.distancia_km.toLocaleString('es-CO')} km)`
+        : 'Por confirmar'
 
   const resumen = [
     `Pedido en ${sede.nombre}`,
     ...lines.map(({ product, item, subtotal }) => `${item.cantidad}x ${productLabel(product)}: ${money(subtotal)}`),
     `Subtotal: ${money(subtotal)}`,
-    `Domicilio: ${input.tipo_entrega === 'recoger' ? 'Recoges en tienda' : domicilioPorConfirmar ? 'Por confirmar' : money(costoDomicilio)}`,
+    `Domicilio: ${domicilio}`,
     `Total: ${money(total)}`,
   ].join('\n')
 
-  return { sede, lines, subtotal, costoDomicilio, domicilioPorConfirmar, total, resumen }
+  return { sede, lines, subtotal, delivery, costoDomicilio, domicilioPorConfirmar, total, resumen }
 }
 
 type BuiltOrder = Awaited<ReturnType<typeof buildOrder>>
@@ -187,6 +215,8 @@ function sendEmail(order: Order, built: BuiltOrder, input: WhatsappOrderInput) {
       clienteTelefono: input.cliente_telefono,
       barrio: input.barrio,
       direccion: input.direccion_entrega,
+      ubicacion: built.delivery?.ubicacion,
+      distanciaKm: built.delivery?.distancia_km,
       notas: input.notas,
       lines: built.lines.map(({ product, item }) => ({
         cantidad: item.cantidad,
@@ -245,6 +275,8 @@ export async function createWhatsappOrder(input: WhatsappOrderInput & { contact_
         cliente_telefono: input.cliente_telefono,
         barrio: input.barrio,
         direccion_entrega: input.direccion_entrega,
+        ubicacion_entrega: built.delivery?.ubicacion,
+        distancia_km: built.delivery?.distancia_km,
         subtotal: built.subtotal,
         costo_domicilio: built.costoDomicilio,
         domicilio_por_confirmar: built.domicilioPorConfirmar,
