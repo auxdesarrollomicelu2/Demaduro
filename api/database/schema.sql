@@ -20,6 +20,7 @@ CREATE TABLE IF NOT EXISTS dema.sedes (
     llave_breb VARCHAR(100),
     qr_pago_url VARCHAR(500),
     horario VARCHAR(150), -- ej. "dom-mie 12:00-21:00, jue 12:00-22:00, vie-sab 12:00-23:00"; los días que no aparecen no abre
+    cobertura_km NUMERIC(4, 1), -- distancia máxima de domicilio en moto desde la sede; vacío = sin límite
     activo BOOLEAN DEFAULT TRUE,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP

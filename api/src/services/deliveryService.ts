@@ -9,6 +9,16 @@ export class DeliveryError extends Error {}
 // La dirección escrita no se pudo ubicar con precisión
 export class AddressNotFoundError extends DeliveryError {}
 
+// La dirección supera la distancia máxima de domicilio de la sede
+export class OutOfCoverageError extends DeliveryError {
+  constructor(
+    public distanciaKm: number,
+    public coberturaKm: number
+  ) {
+    super('Esa dirección está fuera de nuestra zona de domicilio. Puedes recoger tu pedido en tienda.')
+  }
+}
+
 export interface DeliveryQuote {
   sede_id: number
   lat: number
@@ -170,11 +180,15 @@ async function geocodeAddress(address: string) {
 }
 
 /**
- * Distancia en moto desde la sede y valor del domicilio según la tabla de tarifas
+ * Distancia en moto desde la sede y valor del domicilio según la tabla de tarifas. Rechaza lo que supere la cobertura de la sede.
  */
-async function distanceFee(origin: { lat: number; lng: number }, destination: { lat: number; lng: number }) {
-  const distanceMeters = await getDistanceMeters(origin, destination)
+async function distanceFee(sede: Sede, destination: { lat: number; lng: number }) {
+  const distanceMeters = await getDistanceMeters(sedeOrigin(sede), destination)
   const distanciaKm = Math.min(Math.floor(distanceMeters / 100) / 10, MAX_KM)
+
+  const coberturaKm = sede.cobertura_km == null ? null : Number(sede.cobertura_km)
+  if (coberturaKm != null && distanciaKm > coberturaKm) throw new OutOfCoverageError(distanciaKm, coberturaKm)
+
   return { distanciaKm, valor: await getTarifa(distanciaKm) }
 }
 
@@ -240,7 +254,7 @@ export async function quoteDelivery(sedeId: number, lat: number, lng: number) {
   const sede = await Sede.findByPk(sedeId)
   if (!sede || !sede.activo) throw new DeliveryError('La sede no está recibiendo pedidos')
 
-  const { distanciaKm, valor } = await distanceFee(sedeOrigin(sede), { lat, lng })
+  const { distanciaKm, valor } = await distanceFee(sede, { lat, lng })
 
   const cotizacion = signQuote({
     sede_id: sedeId,
@@ -258,9 +272,8 @@ export async function quoteDelivery(sedeId: number, lat: number, lng: number) {
  * Domicilio de un pedido por WhatsApp: ubica la dirección que escribió el cliente en la ciudad de la sede
  */
 export async function quoteAddressDelivery(sede: Sede, direccion: string, barrio: string) {
-  const origin = sedeOrigin(sede)
   const destination = await geocodeAddress([direccion, barrio, sede.ciudad].filter(Boolean).join(', '))
-  const { distanciaKm, valor } = await distanceFee(origin, destination)
+  const { distanciaKm, valor } = await distanceFee(sede, destination)
 
   return { distancia_km: distanciaKm, costo_domicilio: valor, ubicacion: `${destination.lat},${destination.lng}` }
 }

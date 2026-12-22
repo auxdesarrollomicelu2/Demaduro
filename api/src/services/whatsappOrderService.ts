@@ -6,7 +6,7 @@ import { isSedeOpen } from '../helpers/horarioHelper.js'
 import { normalizeText } from '../helpers/textHelper.js'
 import { saveOrder, type OrderRow } from './orderService.js'
 import { syncNewOrder } from './ghlService.js'
-import { AddressNotFoundError, DeliveryError, quoteAddressDelivery } from './deliveryService.js'
+import { AddressNotFoundError, DeliveryError, OutOfCoverageError, quoteAddressDelivery } from './deliveryService.js'
 
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000
 
@@ -126,6 +126,14 @@ async function quoteDelivery(sede: Sede, input: WhatsappOrderInput) {
         'DIRECCION_NO_UBICADA',
         'No logramos ubicar la dirección. Pide al cliente la dirección completa con calle o carrera y número (ej. Cra 70 #44-20) y el barrio.',
         { direccion: input.direccion_entrega, barrio: input.barrio }
+      )
+    }
+    if (error instanceof OutOfCoverageError) {
+      throw new WhatsappOrderError(
+        409,
+        'FUERA_DE_COBERTURA',
+        `La dirección está a ${error.distanciaKm.toLocaleString('es-CO')} km de la sede y el domicilio llega hasta ${error.coberturaKm.toLocaleString('es-CO')} km. Ofrece al cliente recoger en tienda.`,
+        { distancia_km: error.distanciaKm, cobertura_km: error.coberturaKm }
       )
     }
     if (error instanceof DeliveryError) return null
