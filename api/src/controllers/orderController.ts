@@ -1,6 +1,7 @@
 import type { Request, Response } from 'express'
 import * as orderService from '../services/orderService.js'
 import * as deliveryService from '../services/deliveryService.js'
+import * as orderEmailService from '../services/orderEmailService.js'
 import * as whatsappOrderService from '../services/whatsappOrderService.js'
 import type { CreateOrderInput, CreateOrderItemInput } from '../types/index.js'
 
@@ -470,5 +471,62 @@ export async function getOrdersBySede(req: Request, res: Response) {
       success: false,
       error: 'Error al obtener pedidos de la sede',
     })
+  }
+}
+
+/**
+ * Sede a la que se limita el usuario: undefined para admin (todas), null si no puede ver ninguna
+ */
+function allowedSedeId(req: Request) {
+  if (req.userData?.rol === 'admin') return undefined
+  return req.userData?.sedeId ?? null
+}
+
+/**
+ * GET /api/orders/correos-pendientes
+ * Pedidos cuyo correo a la sede no se ha enviado
+ */
+export async function getUnsentEmails(req: Request, res: Response) {
+  try {
+    const sedeId = allowedSedeId(req)
+    if (sedeId === null) {
+      return res.status(403).json({ success: false, error: 'Usuario no asignado a ninguna sede' })
+    }
+
+    const orders = await orderEmailService.getUnsentEmails(sedeId)
+    return res.json({ success: true, data: orders, count: orders.length })
+  } catch (error) {
+    console.error('Error getting unsent emails:', error)
+    return res.status(500).json({ success: false, error: 'Error al consultar los correos pendientes' })
+  }
+}
+
+/**
+ * POST /api/orders/:id/reenviar-correo
+ */
+export async function resendOrderEmail(req: Request, res: Response) {
+  try {
+    const orderId = Number(req.params.id)
+    if (!Number.isInteger(orderId) || orderId <= 0) {
+      return res.status(400).json({ success: false, error: 'ID de pedido inválido' })
+    }
+
+    const sedeId = allowedSedeId(req)
+    if (sedeId === null) {
+      return res.status(403).json({ success: false, error: 'Usuario no asignado a ninguna sede' })
+    }
+
+    const result = await orderEmailService.resendOrderEmail(orderId, sedeId)
+
+    if (result === 'no-encontrado') return res.status(404).json({ success: false, error: 'Pedido no encontrado' })
+    if (result === 'otra-sede') return res.status(403).json({ success: false, error: 'No tiene permisos para acceder a esta sede' })
+    if (result === 'fallido') {
+      return res.status(502).json({ success: false, error: 'No se pudo enviar el correo. Revisa correo_error en el pedido.' })
+    }
+
+    return res.status(202).json({ success: true, message: 'Correo en envío' })
+  } catch (error) {
+    console.error('Error resending order email:', error)
+    return res.status(500).json({ success: false, error: 'Error al reenviar el correo' })
   }
 }

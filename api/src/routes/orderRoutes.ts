@@ -260,6 +260,52 @@ router.post('/confirmacion/:codigo', orderController.confirmOrder)
 
 /**
  * @swagger
+ * /api/orders/correos-pendientes:
+ *   get:
+ *     tags: [Orders]
+ *     summary: Pedidos cuyo correo a la sede falló o lleva más de 10 minutos sin resultado (requiere autenticación)
+ *     description: El vendedor solo ve los de su sede.
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Lista de pedidos
+ *       401:
+ *         description: No autenticado
+ *       403:
+ *         description: Usuario sin sede asignada
+ */
+router.get('/correos-pendientes', authenticateToken, orderController.getUnsentEmails)
+
+/**
+ * @swagger
+ * /api/orders/{id}/reenviar-correo:
+ *   post:
+ *     tags: [Orders]
+ *     summary: Reenviar a la sede el correo de un pedido (requiere autenticación)
+ *     description: Usa el email_pedidos actual de la sede. El vendedor solo puede reenviar los de su sede.
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: integer
+ *     responses:
+ *       202:
+ *         description: Azure aceptó el correo; el resultado queda en correo_estado
+ *       403:
+ *         description: Sin permisos para esta sede
+ *       404:
+ *         description: Pedido no encontrado
+ *       502:
+ *         description: No se pudo enviar
+ */
+router.post('/:id/reenviar-correo', authenticateToken, orderController.resendOrderEmail)
+
+/**
+ * @swagger
  * /api/orders/{id}:
  *   get:
  *     tags: [Orders]

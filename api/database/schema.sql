@@ -66,6 +66,11 @@ CREATE TABLE IF NOT EXISTS dema.orders (
     token_confirmacion VARCHAR(64) NOT NULL UNIQUE, -- botón "Confirmar pedido" del correo
     ghl_contact_id VARCHAR(50), -- contacto de GoHighLevel; si tiene valor, el pedido vino por WhatsApp
     confirmado_at TIMESTAMP,
+    correo_estado VARCHAR(20), -- correo a la sede: pendiente, enviado, fallido
+    correo_destinatario VARCHAR(100),
+    correo_intentos INTEGER NOT NULL DEFAULT 0,
+    correo_actualizado_at TIMESTAMP,
+    correo_error TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
     updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
 );
