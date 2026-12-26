@@ -51,14 +51,20 @@ export interface OrderEmailData {
   metodoPago: 'efectivo' | 'transferencia'
   comprobante?: { name: string; contentType: string; buffer: Buffer }
   whatsapp?: boolean
+  // Transferencia web cuyo comprobante no quedó guardado: no se puede volver a adjuntar
+  comprobanteNoDisponible?: boolean
 }
 
+const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
+
 /**
- * Send order notification email to sede. Retorna si el correo se envió.
+ * Send order notification email to sede. Retorna si Azure aceptó el correo.
+ * onResult recibe una sola vez el resultado final: sin argumento si se envió, o el motivo del fallo.
  */
-export async function sendOrderEmail(order: OrderEmailData, sedeEmail: string): Promise<boolean> {
+export async function sendOrderEmail(order: OrderEmailData, sedeEmail: string, onResult: (error?: string) => void): Promise<boolean> {
   if (!emailClient) {
-    console.log('📧 Email no enviado (Azure no configurado):', sedeEmail)
+    console.log(`📧 Email del pedido ${order.codigo} no enviado (Azure no configurado):`, sedeEmail)
+    onResult('Azure Email no configurado')
     return false
   }
 
@@ -82,14 +88,22 @@ export async function sendOrderEmail(order: OrderEmailData, sedeEmail: string): 
           ]
         : undefined,
     })
-    // Azure ya aceptó el correo; la entrega se confirma en segundo plano para no demorar la respuesta
+    // Azure ya aceptó el correo; el resultado se consulta en segundo plano para no demorar la respuesta
     poller
       .pollUntilDone()
-      .then(() => console.log(`✅ Email del pedido ${order.codigo} enviado a ${sedeEmail}`))
-      .catch((error) => console.error(`❌ Error entregando email del pedido ${order.codigo}:`, error))
+      .then((result) => {
+        if (result.status !== 'Succeeded') throw new Error(result.error?.message ?? `Azure terminó con estado ${result.status}`)
+        console.log(`✅ Email del pedido ${order.codigo} enviado a ${sedeEmail}`)
+        onResult()
+      })
+      .catch((error) => {
+        console.error(`❌ Error entregando email del pedido ${order.codigo}:`, error)
+        onResult(errorMessage(error))
+      })
     return true
   } catch (error) {
     console.error(`❌ Error enviando email del pedido ${order.codigo}:`, error)
+    onResult(errorMessage(error))
     return false
   }
 }
@@ -151,7 +165,9 @@ function generateOrderEmailHTML(order: OrderEmailData): string {
     ? ' — comprobante adjunto a este correo'
     : order.whatsapp
       ? ' — comprobante en el chat de WhatsApp: validar por un asesor en la plataforma'
-      : ''
+      : order.comprobanteNoDisponible
+        ? ' — comprobante no disponible: pídeselo al cliente'
+        : ''
 
   const pago =
     order.metodoPago === 'transferencia'

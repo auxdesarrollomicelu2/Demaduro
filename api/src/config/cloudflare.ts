@@ -1,4 +1,4 @@
-import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3'
+import { S3Client, PutObjectCommand, GetObjectCommand } from '@aws-sdk/client-s3'
 import dotenv from 'dotenv'
 
 dotenv.config()
@@ -64,6 +64,20 @@ export async function uploadToR2(
     console.error('❌ Error subiendo archivo a R2:', error)
     throw new Error('Error al subir archivo a Cloudflare R2')
   }
+}
+
+/**
+ * Descarga un archivo del bucket a partir de la ruta que retorna uploadToR2
+ */
+export async function downloadFromR2(fileName: string): Promise<Buffer> {
+  if (!r2Client) {
+    throw new Error('Cloudflare R2 no está configurado')
+  }
+
+  const { Body } = await r2Client.send(new GetObjectCommand({ Bucket: process.env.CLOUDFLARE_BUCKET_NAME, Key: fileName }))
+  if (!Body) throw new Error(`El archivo ${fileName} está vacío`)
+
+  return Buffer.from(await Body.transformToByteArray())
 }
 
 /**

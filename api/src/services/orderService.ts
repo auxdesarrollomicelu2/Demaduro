@@ -2,7 +2,7 @@ import crypto from 'node:crypto'
 import { QueryTypes, type CreationAttributes, type Transaction } from 'sequelize'
 import sequelize from '../config/database.js'
 import { Order, OrderItem, Sede, Product } from '../models/index.js'
-import { sendOrderEmail } from '../config/email.js'
+import { deliverOrderEmail } from './orderEmailService.js'
 import { generatePaymentProofFilename, isR2Configured, uploadToR2 } from '../config/cloudflare.js'
 import { verifyDeliveryQuote } from './deliveryService.js'
 import { isSedeOpen } from '../helpers/horarioHelper.js'
@@ -131,7 +131,8 @@ export async function createOrder(input: CreateOrderInput, comprobante?: Payment
     return product.subcategoria ? `${product.nombre} (${product.subcategoria})` : product.nombre
   }
 
-  void sendOrderEmail(
+  void deliverOrderEmail(
+    order.id,
     {
       codigo: order.codigo,
       tokenConfirmacion: order.token_confirmacion,

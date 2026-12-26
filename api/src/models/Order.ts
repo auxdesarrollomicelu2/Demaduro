@@ -3,6 +3,8 @@ import sequelize from '../config/database.js'
 import Sede from './Sede.js'
 import OrderItem from './OrderItem.js'
 
+export type EmailStatus = 'pendiente' | 'enviado' | 'fallido'
+
 interface OrderAttributes {
   id: number
   codigo: string
@@ -27,6 +29,11 @@ interface OrderAttributes {
   token_confirmacion: string
   ghl_contact_id?: string
   confirmado_at?: Date
+  correo_estado?: EmailStatus
+  correo_destinatario?: string
+  correo_intentos?: number
+  correo_actualizado_at?: Date
+  correo_error?: string | null
   created_at?: Date
   updated_at?: Date
 }
@@ -47,6 +54,11 @@ interface OrderCreationAttributes
     | 'notas'
     | 'ghl_contact_id'
     | 'confirmado_at'
+    | 'correo_estado'
+    | 'correo_destinatario'
+    | 'correo_intentos'
+    | 'correo_actualizado_at'
+    | 'correo_error'
     | 'created_at'
     | 'updated_at'
   > {}
@@ -75,6 +87,11 @@ class Order extends Model<OrderAttributes, OrderCreationAttributes> implements O
   declare token_confirmacion: string
   declare ghl_contact_id?: string
   declare confirmado_at?: Date
+  declare correo_estado?: EmailStatus
+  declare correo_destinatario?: string
+  declare correo_intentos?: number
+  declare correo_actualizado_at?: Date
+  declare correo_error?: string | null
   declare readonly created_at: Date
   declare readonly updated_at: Date
 }
@@ -180,6 +197,27 @@ Order.init(
     },
     confirmado_at: {
       type: DataTypes.DATE,
+      allowNull: true,
+    },
+    correo_estado: {
+      type: DataTypes.STRING(20),
+      allowNull: true,
+    },
+    correo_destinatario: {
+      type: DataTypes.STRING(100),
+      allowNull: true,
+    },
+    correo_intentos: {
+      type: DataTypes.INTEGER,
+      allowNull: false,
+      defaultValue: 0,
+    },
+    correo_actualizado_at: {
+      type: DataTypes.DATE,
+      allowNull: true,
+    },
+    correo_error: {
+      type: DataTypes.TEXT,
       allowNull: true,
     },
     created_at: {

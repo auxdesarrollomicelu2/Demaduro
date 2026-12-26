@@ -1,7 +1,7 @@
 import { Op } from 'sequelize'
 import sequelize from '../config/database.js'
 import { Order, OrderItem, Sede, Product } from '../models/index.js'
-import { sendOrderEmail } from '../config/email.js'
+import { deliverOrderEmail } from './orderEmailService.js'
 import { isSedeOpen } from '../helpers/horarioHelper.js'
 import { normalizeText } from '../helpers/textHelper.js'
 import { saveOrder, type OrderRow } from './orderService.js'
@@ -212,7 +212,8 @@ export async function quoteWhatsappOrder(input: WhatsappOrderInput) {
 }
 
 function sendEmail(order: Order, built: BuiltOrder, input: WhatsappOrderInput) {
-  return sendOrderEmail(
+  return deliverOrderEmail(
+    order.id,
     {
       codigo: order.codigo,
       tokenConfirmacion: order.token_confirmacion,

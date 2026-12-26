@@ -53,6 +53,8 @@ cd api && npm install  # Backend
 
 Ejecutar `api/database/schema.sql` en PostgreSQL. Crea el esquema `dema` con sus tablas, relaciones e índices.
 
+En una base que ya existe, ejecutar además los archivos de `api/database/migrations/` **antes de desplegar** la versión que los incluye.
+
 ### 3. Variables de entorno
 
 Solo existe **un archivo `.env`**, en `api/.env`. **Nunca se sube al repositorio.**
@@ -98,6 +100,17 @@ npm run dev
 ```bash
 npm run dev
 ```
+
+---
+
+## 📧 Seguimiento del correo a la sede
+
+El correo llega a la dirección `email_pedidos` de cada sede. Cada pedido guarda el resultado en `correo_estado` (`pendiente`, `enviado`, `fallido`), junto con el destinatario, los intentos y el error.
+
+- `GET /api/orders/correos-pendientes`: correos fallidos, o sin resultado después de 10 minutos.
+- `POST /api/orders/{id}/reenviar-correo`: reenvía al correo actual de la sede.
+
+Ambos requieren token; un vendedor solo accede a los pedidos de su sede. `enviado` significa que Azure completó el envío, no que el correo llegó a la bandeja de entrada.
 
 ---
 
