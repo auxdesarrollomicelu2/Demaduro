@@ -322,6 +322,17 @@ export async function confirmOrder(req: Request, res: Response) {
   }
 }
 
+const NO_SEDE = 'Usuario no asignado a ninguna sede'
+const OTHER_SEDE = 'No tiene permisos para acceder a esta sede'
+
+/**
+ * Sede a la que se limita el usuario: undefined para admin (todas), null si no puede ver ninguna
+ */
+function allowedSedeId(req: Request) {
+  if (req.userData?.rol === 'admin') return undefined
+  return req.userData?.sedeId ?? null
+}
+
 /**
  * GET /api/orders/:id
  * Get order by ID
@@ -329,6 +340,9 @@ export async function confirmOrder(req: Request, res: Response) {
 export async function getOrderById(req: Request, res: Response) {
   try {
     const { id } = req.params
+    const sedeId = allowedSedeId(req)
+    if (sedeId === null) return res.status(403).json({ success: false, error: NO_SEDE })
+
     const order = await orderService.getOrderById(id)
 
     if (!order) {
@@ -336,6 +350,9 @@ export async function getOrderById(req: Request, res: Response) {
         success: false,
         error: 'Pedido no encontrado',
       })
+    }
+    if (sedeId !== undefined && order.sede_id !== sedeId) {
+      return res.status(403).json({ success: false, error: OTHER_SEDE })
     }
 
     return res.json({
@@ -357,8 +374,17 @@ export async function getOrderById(req: Request, res: Response) {
  */
 export async function getOrders(req: Request, res: Response) {
   try {
+    const sedeId = allowedSedeId(req)
+    if (sedeId === null) return res.status(403).json({ success: false, error: NO_SEDE })
+
+    const requestedSedeId = req.query.sede_id ? Number(req.query.sede_id) : undefined
+    if (sedeId !== undefined && requestedSedeId !== undefined && requestedSedeId !== sedeId) {
+      return res.status(403).json({ success: false, error: OTHER_SEDE })
+    }
+
     const filters = {
-      sede_id: req.query.sede_id ? Number(req.query.sede_id) : undefined,
+      // Un vendedor solo ve los pedidos de su sede
+      sede_id: sedeId ?? requestedSedeId,
       estado: req.query.estado as string,
       fecha: req.query.fecha as string,
       limit: req.query.limit ? parseInt(req.query.limit as string) : undefined,
@@ -405,8 +431,12 @@ export async function updateOrderStatus(req: Request, res: Response) {
       })
     }
 
-    const order = await orderService.updateOrderStatus(id, estado)
+    const sedeId = allowedSedeId(req)
+    if (sedeId === null) return res.status(403).json({ success: false, error: NO_SEDE })
 
+    const order = await orderService.updateOrderStatus(id, estado, sedeId)
+
+    if (order === 'otra-sede') return res.status(403).json({ success: false, error: OTHER_SEDE })
     if (!order) {
       return res.status(404).json({
         success: false,
@@ -475,14 +505,6 @@ export async function getOrdersBySede(req: Request, res: Response) {
 }
 
 /**
- * Sede a la que se limita el usuario: undefined para admin (todas), null si no puede ver ninguna
- */
-function allowedSedeId(req: Request) {
-  if (req.userData?.rol === 'admin') return undefined
-  return req.userData?.sedeId ?? null
-}
-
-/**
  * GET /api/orders/correos-pendientes
  * Pedidos cuyo correo a la sede no se ha enviado
  */
@@ -490,7 +512,7 @@ export async function getUnsentEmails(req: Request, res: Response) {
   try {
     const sedeId = allowedSedeId(req)
     if (sedeId === null) {
-      return res.status(403).json({ success: false, error: 'Usuario no asignado a ninguna sede' })
+      return res.status(403).json({ success: false, error: NO_SEDE })
     }
 
     const orders = await orderEmailService.getUnsentEmails(sedeId)
@@ -513,13 +535,13 @@ export async function resendOrderEmail(req: Request, res: Response) {
 
     const sedeId = allowedSedeId(req)
     if (sedeId === null) {
-      return res.status(403).json({ success: false, error: 'Usuario no asignado a ninguna sede' })
+      return res.status(403).json({ success: false, error: NO_SEDE })
     }
 
     const result = await orderEmailService.resendOrderEmail(orderId, sedeId)
 
     if (result === 'no-encontrado') return res.status(404).json({ success: false, error: 'Pedido no encontrado' })
-    if (result === 'otra-sede') return res.status(403).json({ success: false, error: 'No tiene permisos para acceder a esta sede' })
+    if (result === 'otra-sede') return res.status(403).json({ success: false, error: OTHER_SEDE })
     if (result === 'fallido') {
       return res.status(502).json({ success: false, error: 'No se pudo enviar el correo. Revisa correo_error en el pedido.' })
     }

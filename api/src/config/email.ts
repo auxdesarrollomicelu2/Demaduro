@@ -53,6 +53,8 @@ export interface OrderEmailData {
   whatsapp?: boolean
   // Transferencia web cuyo comprobante no quedó guardado: no se puede volver a adjuntar
   comprobanteNoDisponible?: boolean
+  // Copia oculta mientras la sede está en pruebas
+  copia?: string
 }
 
 const errorMessage = (error: unknown) => (error instanceof Error ? error.message : String(error))
@@ -77,6 +79,7 @@ export async function sendOrderEmail(order: OrderEmailData, sedeEmail: string, o
       },
       recipients: {
         to: [{ address: sedeEmail }],
+        ...(order.copia ? { bcc: [{ address: order.copia }] } : {}),
       },
       attachments: order.comprobante
         ? [

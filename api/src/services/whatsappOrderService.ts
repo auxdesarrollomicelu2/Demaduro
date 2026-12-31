@@ -1,11 +1,12 @@
 import { Op } from 'sequelize'
 import sequelize from '../config/database.js'
 import { Order, OrderItem, Sede, Product } from '../models/index.js'
-import { deliverOrderEmail } from './orderEmailService.js'
+import { deliverOrderEmail, resendOrderEmail } from './orderEmailService.js'
 import { isSedeOpen } from '../helpers/horarioHelper.js'
 import { normalizeText } from '../helpers/textHelper.js'
 import { saveOrder, type OrderRow } from './orderService.js'
 import { syncNewOrder } from './ghlService.js'
+import { copiaPruebas, soloTransferencia } from '../config/piloto.js'
 import { AddressNotFoundError, DeliveryError, OutOfCoverageError, quoteAddressDelivery } from './deliveryService.js'
 
 const DUPLICATE_WINDOW_MS = 10 * 60 * 1000
@@ -153,6 +154,17 @@ async function buildOrder(input: WhatsappOrderInput) {
     throw new WhatsappOrderError(409, 'SEDE_CERRADA', `La sede está cerrada en este momento. Horario: ${sede.horario ?? 'sin horario registrado'}.`)
   }
 
+  const exigeTransferencia = soloTransferencia(sede)
+  const llaveBreb = exigeTransferencia ? sede.llave_breb : undefined
+  if (input.metodo_pago === 'efectivo' && exigeTransferencia) {
+    throw new WhatsappOrderError(
+      409,
+      'SOLO_TRANSFERENCIA',
+      `En esta sede el pago es solo por transferencia Bre-B${llaveBreb ? ` a la llave ${llaveBreb}` : ''}.`,
+      llaveBreb ? { llave_breb: llaveBreb } : {}
+    )
+  }
+
   const products = await Product.findAll()
   const lines = input.productos.map((item) => {
     const product = resolveProduct(item, products)
@@ -179,9 +191,10 @@ async function buildOrder(input: WhatsappOrderInput) {
     `Subtotal: ${money(subtotal)}`,
     `Domicilio: ${domicilio}`,
     `Total: ${money(total)}`,
+    ...(llaveBreb ? [`Llave Bre-B para la transferencia: ${llaveBreb}`] : []),
   ].join('\n')
 
-  return { sede, lines, subtotal, delivery, costoDomicilio, domicilioPorConfirmar, total, resumen }
+  return { sede, lines, subtotal, delivery, costoDomicilio, domicilioPorConfirmar, total, resumen, llaveBreb }
 }
 
 type BuiltOrder = Awaited<ReturnType<typeof buildOrder>>
@@ -208,6 +221,7 @@ export async function quoteWhatsappOrder(input: WhatsappOrderInput) {
     domicilio_por_confirmar: order.domicilioPorConfirmar,
     total: order.total,
     resumen: order.resumen,
+    ...(order.llaveBreb ? { llave_breb: order.llaveBreb } : {}),
   }
 }
 
@@ -239,10 +253,14 @@ function sendEmail(order: Order, built: BuiltOrder, input: WhatsappOrderInput) {
       total: built.total,
       metodoPago: input.metodo_pago,
       whatsapp: true,
+      copia: copiaPruebas(built.sede.id),
     },
     built.sede.email_pedidos
   )
 }
+
+const emailError = (codigo: string, data: Record<string, unknown>) =>
+  new WhatsappOrderError(500, 'CORREO_FALLIDO', `El pedido ${codigo} se guardó, pero no pudimos avisar a la sede.`, data)
 
 export async function createWhatsappOrder(input: WhatsappOrderInput & { contact_id: string }) {
   const built = await buildOrder(input)
@@ -300,7 +318,12 @@ export async function createWhatsappOrder(input: WhatsappOrderInput & { contact_
   })
 
   const data = { codigo: order.codigo, total: Number(order.total), duplicado, ghl_sync: false }
-  if (duplicado) return data
+  if (duplicado) {
+    // El bot reintenta un pedido cuyo correo no salió: sin reenviarlo la sede no se enteraría
+    const sinAviso = order.correo_estado === 'fallido' && order.estado === 'pendiente'
+    if (sinAviso && (await resendOrderEmail(order.id)) !== 'aceptado') throw emailError(order.codigo, data)
+    return data
+  }
 
   const detalle = [
     `Pedido ${order.codigo}`,
@@ -315,9 +338,7 @@ export async function createWhatsappOrder(input: WhatsappOrderInput & { contact_
   ])
   data.ghl_sync = ghlSync
 
-  if (!emailSent) {
-    throw new WhatsappOrderError(500, 'CORREO_FALLIDO', `El pedido ${order.codigo} se guardó, pero no pudimos avisar a la sede.`, data)
-  }
+  if (!emailSent) throw emailError(order.codigo, data)
 
   return data
 }

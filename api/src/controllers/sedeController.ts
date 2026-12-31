@@ -1,5 +1,9 @@
 import type { Request, Response } from 'express'
 import * as sedeService from '../services/sedeService.js'
+import { soloTransferencia } from '../config/piloto.js'
+import type Sede from '../models/Sede.js'
+
+const publicView = (sede: Sede) => ({ ...sede.toJSON(), solo_transferencia: soloTransferencia(sede) })
 
 function parseSedeId(value: string): number | null {
   const id = Number(value)
@@ -16,7 +20,7 @@ export async function getSedes(_req: Request, res: Response) {
     
     return res.json({
       success: true,
-      data: sedes,
+      data: sedes.map(publicView),
       count: sedes.length,
     })
   } catch (error) {
@@ -50,7 +54,7 @@ export async function getSedeById(req: Request, res: Response) {
 
     return res.json({
       success: true,
-      data: sede,
+      data: publicView(sede),
     })
   } catch (error) {
     console.error('Error getting sede:', error)

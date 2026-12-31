@@ -82,7 +82,13 @@ CLOUDFLARE_ACCOUNT_ID=
 CLOUDFLARE_ACCESS_KEY_ID=
 CLOUDFLARE_SECRET_ACCESS_KEY=
 CLOUDFLARE_BUCKET_NAME=
+
+# Sedes en prueba (ids separados por coma) y copia oculta de sus pedidos
+SEDES_PILOTO=
+CORREO_COPIA=
 ```
+
+En las sedes de `SEDES_PILOTO` con llave Bre-B o QR el pago es solo por transferencia, y cada pedido envía copia oculta a `CORREO_COPIA`.
 
 El frontend usa `VITE_API_URL` (URL del backend). En desarrollo no hace falta: por defecto usa `http://localhost:3001`.
 
@@ -110,7 +116,9 @@ El correo llega a la dirección `email_pedidos` de cada sede. Cada pedido guarda
 - `GET /api/orders/correos-pendientes`: correos fallidos, o sin resultado después de 10 minutos.
 - `POST /api/orders/{id}/reenviar-correo`: reenvía al correo actual de la sede.
 
-Ambos requieren token; un vendedor solo accede a los pedidos de su sede. `enviado` significa que Azure completó el envío, no que el correo llegó a la bandeja de entrada.
+Ambos requieren token. Si el bot de WhatsApp reintenta un pedido cuyo correo falló, se vuelve a enviar.
+
+En todas las consultas y cambios de pedidos con token, un vendedor solo accede a los de su sede. `enviado` significa que Azure completó el envío, no que el correo llegó a la bandeja de entrada.
 
 ---
 

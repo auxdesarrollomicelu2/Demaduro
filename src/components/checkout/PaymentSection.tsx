@@ -24,6 +24,7 @@ export default function PaymentSection({ form, errors, onChange, sede }: Checkou
       disabled: !transferAvailable,
     },
   ]
+  const visibleOptions = sede.solo_transferencia ? options.filter(({ value }) => value === 'transferencia') : options
 
   const copyKey = async () => {
     if (!sede.llave_breb) return
@@ -39,7 +40,7 @@ export default function PaymentSection({ form, errors, onChange, sede }: Checkou
   return (
     <CheckoutCard title="Método de pago">
       <div id={fieldId('metodoPago')} tabIndex={-1} className="grid gap-3 outline-none sm:grid-cols-2" role="radiogroup" aria-label="Método de pago">
-        {options.map(({ value, title, description, icon: Icon, disabled }) => {
+        {visibleOptions.map(({ value, title, description, icon: Icon, disabled }) => {
           const active = form.metodoPago === value
           return (
             <button

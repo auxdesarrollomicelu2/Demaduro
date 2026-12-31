@@ -7,6 +7,7 @@ import { generatePaymentProofFilename, isR2Configured, uploadToR2 } from '../con
 import { verifyDeliveryQuote } from './deliveryService.js'
 import { isSedeOpen } from '../helpers/horarioHelper.js'
 import { markOrderAccepted } from './ghlService.js'
+import { copiaPruebas, soloTransferencia } from '../config/piloto.js'
 import type { CreateOrderInput, PaymentProof } from '../types/index.js'
 
 export class OrderError extends Error {}
@@ -61,6 +62,9 @@ export async function createOrder(input: CreateOrderInput, comprobante?: Payment
   const sede = await Sede.findByPk(input.sede_id)
   if (!sede || !sede.activo) throw new OrderError('La sede no está recibiendo pedidos')
   if (!isSedeOpen(sede.horario)) throw new OrderError('La sede está cerrada en este momento')
+  if (input.metodo_pago === 'efectivo' && soloTransferencia(sede)) {
+    throw new OrderError('En esta sede el pago es solo por transferencia Bre-B')
+  }
 
   const quote = input.tipo_entrega === 'domicilio' ? verifyDeliveryQuote(input.cotizacion_domicilio, sede.id) : null
   if (input.tipo_entrega === 'domicilio' && !quote) {
@@ -158,6 +162,7 @@ export async function createOrder(input: CreateOrderInput, comprobante?: Payment
       costoDomicilio,
       total: subtotal + costoDomicilio,
       metodoPago: input.metodo_pago,
+      copia: copiaPruebas(sede.id),
       comprobante: comprobante && { name: comprobante.originalName, contentType: comprobante.mimeType, buffer: comprobante.buffer },
     },
     sede.email_pedidos
@@ -231,9 +236,10 @@ export async function getOrders(filters: any = {}) {
   })
 }
 
-export async function updateOrderStatus(orderId: string, status: string) {
+export async function updateOrderStatus(orderId: string, status: string, allowedSedeId?: number) {
   const order = await Order.findByPk(orderId)
   if (!order) return null
+  if (allowedSedeId !== undefined && order.sede_id !== allowedSedeId) return 'otra-sede'
 
   order.estado = status
   await order.save()
