@@ -2,6 +2,7 @@ import { Op } from 'sequelize'
 import { Order, OrderItem, Sede, Product } from '../models/index.js'
 import { sendOrderEmail, type OrderEmailData, type OrderEmailLine } from '../config/email.js'
 import { downloadFromR2 } from '../config/cloudflare.js'
+import { copiaPruebas } from '../config/piloto.js'
 
 // Un envío sin resultado después de este tiempo se considera perdido (ej. el servidor se reinició)
 const STALE_AFTER_MS = 10 * 60 * 1000
@@ -135,6 +136,7 @@ export async function resendOrderEmail(orderId: number, allowedSedeId?: number) 
       comprobante,
       comprobanteNoDisponible: isWebTransfer && !comprobante,
       whatsapp: isWhatsapp,
+      copia: copiaPruebas(sede.id),
     },
     sede.email_pedidos
   )
